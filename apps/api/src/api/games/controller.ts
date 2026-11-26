@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { createHash, randomBytes } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 
+import type { GameUpdateEvent } from '@mugloar/contracts';
 import { createPlayer as insertPlayer, createSession as insertSession } from '@mugloar/db';
 
 import { gameError } from './error.js';
@@ -262,10 +263,13 @@ export async function gameEvents(
   reply.hijack();
   eventStreams.add(reply.raw);
 
-  const unsubscribe = request.server.services.games.subscribeToGame(game.id, (message) => {
-    if (!reply.raw.destroyed && reply.raw.writable)
-      reply.raw.write(`event: update\ndata: ${JSON.stringify(message)}\n\n`);
-  });
+  const unsubscribe = request.server.services.games.subscribeToGame(
+    game.id,
+    (message: GameUpdateEvent) => {
+      if (!reply.raw.destroyed && reply.raw.writable)
+        reply.raw.write(`event: update\ndata: ${JSON.stringify(message)}\n\n`);
+    },
+  );
 
   const timer = setInterval(() => reply.raw.write(': heartbeat\n\n'), 15000);
   heartbeatTimers.set(reply.raw, timer);

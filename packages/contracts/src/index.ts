@@ -23,6 +23,31 @@ export const GameStatsSchema = Type.Object({
 
 export type GameStats = Static<typeof GameStatsSchema>;
 
+const GameActionUpdateSchema = Type.Object({
+  type: Type.Literal('action'),
+  gameId: Type.String(),
+  state: GameStatsSchema,
+  result: Type.Unknown(),
+});
+const GameStatusUpdateSchema = Type.Object({
+  type: Type.Literal('status'),
+  id: Type.String(),
+  status: GameStatusSchema,
+});
+const AutoplayStoppedUpdateSchema = Type.Object({
+  type: Type.Literal('autoplay-stopped'),
+  id: Type.String(),
+  autoplayStopReason: Type.String(),
+  message: Type.String(),
+});
+
+export const GameUpdateEventSchema = Type.Union([
+  GameActionUpdateSchema,
+  GameStatusUpdateSchema,
+  AutoplayStoppedUpdateSchema,
+]);
+export type GameUpdateEvent = Static<typeof GameUpdateEventSchema>;
+
 export const ApiErrorSchema = Type.Object({
   code: Type.String({ minLength: 1 }),
   message: Type.String({ minLength: 1 }),

@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { randomUUID } from 'node:crypto';
 
-import type { GameStatus } from '@mugloar/contracts';
+import type { GameStatus, GameUpdateEvent } from '@mugloar/contracts';
 import {
   applyCommandResult,
   commands,
@@ -116,7 +116,7 @@ export interface GamesServiceDependencies {
 export class GamesService {
   private readonly gameLocks = new Map<string, Promise<void>>();
   private readonly autoplayRuns = new Map<string, AutoplayRun>();
-  private readonly gameListeners = new Map<string, Set<(message: unknown) => void>>();
+  private readonly gameListeners = new Map<string, Set<(message: GameUpdateEvent) => void>>();
   private readonly shopCatalogs = new Map<
     string,
     Promise<UpstreamEnvelope<readonly NormalizedShopItem[]>>
@@ -199,7 +199,7 @@ export class GamesService {
     };
   }
 
-  subscribeToGame(gameId: string, listener: (message: unknown) => void): () => void {
+  subscribeToGame(gameId: string, listener: (message: GameUpdateEvent) => void): () => void {
     const listeners = this.gameListeners.get(gameId) ?? new Set();
     listeners.add(listener);
     this.gameListeners.set(gameId, listeners);
@@ -210,14 +210,22 @@ export class GamesService {
     };
   }
 
-  private publishGameUpdate(gameId: string, message: unknown): void {
+  private publishGameUpdate(gameId: string, message: GameUpdateEvent): void {
     for (const listener of this.gameListeners.get(gameId) ?? []) listener(message);
   }
 
-  private async updateGameStatus(gameId: string, ownerId: string, status: string): Promise<void> {
+  private async updateGameStatus(
+    gameId: string,
+    ownerId: string,
+    status: GameStatus,
+  ): Promise<void> {
     const game = await setGameStatus(this.db, gameId, ownerId, status);
     if (game !== null)
-      this.publishGameUpdate(game.id, { id: game.id, revision: game.revision, status });
+      this.publishGameUpdate(game.id, {
+        type: 'status',
+        id: game.id,
+        status,
+      });
   }
 
   private clearShopCatalog(gameId: string): void {
@@ -315,8 +323,8 @@ export class GamesService {
       await markCommandGameMissing(this.db, failure);
       this.stopAutoplayAndClearShopCatalog(input.gameId);
       this.publishGameUpdate(input.gameId, {
+        type: 'status',
         id: input.gameId,
-        revision: input.revision,
         status: 'upstream-missing',
       });
 
@@ -331,8 +339,8 @@ export class GamesService {
     this.clearShopCatalog(input.gameId);
     // Background autoplay has no waiting browser request to refresh the game after this throw.
     this.publishGameUpdate(input.gameId, {
+      type: 'status',
       id: input.gameId,
-      revision: input.revision,
       status: 'needs-review',
     });
 
@@ -526,7 +534,12 @@ export class GamesService {
       };
       const message = stopMessages[stopReason];
       if (message !== undefined)
-        this.publishGameUpdate(gameId, { id: gameId, autoplayStopReason: stopReason, message });
+        this.publishGameUpdate(gameId, {
+          type: 'autoplay-stopped',
+          id: gameId,
+          autoplayStopReason: stopReason,
+          message,
+        });
     }
   }
 
@@ -834,7 +847,12 @@ export class GamesService {
       if (status === 'finished') this.clearShopCatalog(game.id);
 
       const result = { gameId: game.id, revision, state, result: responseResult };
-      this.publishGameUpdate(game.id, result);
+      this.publishGameUpdate(game.id, {
+        type: 'action',
+        gameId: result.gameId,
+        state: result.state,
+        result: result.result,
+      });
 
       return result;
     });

@@ -24,6 +24,7 @@ export function useGameActions({ api, game, selectedGameId, refreshGame }: GameA
   const operationError = ref('');
   const autoplayLoading = ref(false);
   const refreshingAfterAction = ref(false);
+  const actionInProgress = ref(false);
   const actionMutation = useMutation({
     mutationFn: async (input: {
       readonly game: Game;
@@ -50,6 +51,7 @@ export function useGameActions({ api, game, selectedGameId, refreshGame }: GameA
   );
   async function runAction(gameId: string, action: () => Promise<unknown>) {
     operationError.value = '';
+    actionInProgress.value = true;
     try {
       await action();
     } catch (cause: unknown) {
@@ -64,6 +66,7 @@ export function useGameActions({ api, game, selectedGameId, refreshGame }: GameA
         await refreshGame(gameId);
       } finally {
         refreshingAfterAction.value = false;
+        actionInProgress.value = false;
       }
     }
   }
@@ -120,6 +123,7 @@ export function useGameActions({ api, game, selectedGameId, refreshGame }: GameA
     operationError,
     autoplayLoading,
     refreshingAfterAction,
+    actionInProgress,
     actionPending: actionMutation.isPending,
     reputationPending: reputationMutation.isPending,
     reputationLoading,

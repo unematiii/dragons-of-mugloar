@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import type { GameStatus } from '@mugloar/contracts';
+
 import { useGameActions } from './useGameActions.js';
 import { useGameEvents } from './useGameEvents.js';
 import { gameKeys, useGameQueries } from './useGameQueries.js';
@@ -20,6 +22,16 @@ type BusyState =
 
 function isUpstreamGameNotFoundError(cause: unknown): cause is GameApiError {
   return cause instanceof GameApiError && cause.code === 'UPSTREAM_GAME_NOT_FOUND';
+}
+
+const statusesWithoutGameBoard: readonly GameStatus[] = [
+  'finished',
+  'needs-review',
+  'upstream-missing',
+];
+
+function shouldLoadGameBoard(status: GameStatus): boolean {
+  return !statusesWithoutGameBoard.includes(status);
 }
 
 export function useGames() {
@@ -49,6 +61,7 @@ export function useGames() {
     operationError,
     autoplayLoading,
     refreshingAfterAction,
+    actionInProgress,
     actionPending,
     reputationPending,
     reputationLoading,
@@ -65,6 +78,7 @@ export function useGames() {
     api,
     selectedGameId,
     sessionReady,
+    actionInProgress,
     refreshGame,
     onAutoplayStop: (message) => {
       operationError.value = message;
@@ -122,10 +136,7 @@ export function useGames() {
 
     const currentGame = game.value;
     const boardIsRelevant =
-      currentGame !== null &&
-      currentGame.status !== 'finished' &&
-      currentGame.status !== 'needs-review' &&
-      currentGame.status !== 'upstream-missing';
+      currentGame !== null && shouldLoadGameBoard(currentGame.status);
     if (!boardIsRelevant) return 'idle';
 
     if (boardQuery.isFetching.value) return 'refreshing-board';
@@ -178,18 +189,14 @@ export function useGames() {
         : operationError.value || readError.value || connectionError.value),
   );
 
-  async function refreshGame(gameId: string) {
+  async function refreshGame(gameId: string): Promise<void> {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: gameKeys.detail(gameId) }),
       queryClient.invalidateQueries({ queryKey: gameKeys.actions(gameId) }),
       queryClient.invalidateQueries({ queryKey: gameKeys.list }),
     ]);
     const latest = queryClient.getQueryData<Game>(gameKeys.detail(gameId));
-    if (
-      latest?.status === 'finished' ||
-      latest?.status === 'needs-review' ||
-      latest?.status === 'upstream-missing'
-    ) {
+    if (latest && !shouldLoadGameBoard(latest.status)) {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: gameKeys.board(gameId) }),
         queryClient.cancelQueries({ queryKey: gameKeys.shop(gameId) }),
