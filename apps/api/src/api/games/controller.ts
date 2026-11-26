@@ -262,20 +262,6 @@ export async function gameEvents(
   reply.hijack();
   eventStreams.add(reply.raw);
 
-  const snapshot = {
-    id: game.id,
-    revision: game.revision,
-    state: {
-      lives: game.lives,
-      gold: game.gold,
-      level: game.level,
-      score: game.score,
-      turn: game.turn,
-      status: game.status,
-    },
-  };
-  reply.raw.write(`event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`);
-
   const unsubscribe = request.server.services.games.subscribeToGame(game.id, (message) => {
     if (!reply.raw.destroyed && reply.raw.writable)
       reply.raw.write(`event: update\ndata: ${JSON.stringify(message)}\n\n`);

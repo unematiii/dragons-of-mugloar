@@ -57,7 +57,6 @@ export function useGameEvents({
     const invalidate = () => {
       if (gameId !== null) void refreshGame(gameId);
     };
-    eventStream?.addEventListener('snapshot', invalidate);
     eventStream?.addEventListener('update', (event) => {
       invalidate();
       const message = getAutoplayStopMessage(event);
